@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api import auth as auth_api
+from app.api import trade_journal
 from app.config import settings
 
 # CORS 允许来源白名单: 默认为空 (仅同源访问, 防止任意恶意网页跨域读/写本机面板)。
@@ -33,6 +34,20 @@ _AUTH_WHITELIST_EXACT = (
     # 白名单, 仍走网关 Bearer 通道
     "/api/events",
 )
+
+
+def _auth_rejection(
+    request: Request, status: int, content: dict, headers: dict | None = None,
+) -> JSONResponse:
+    """日志客户端使用 error 契约；其他 API 保留既有认证响应。"""
+    if status in {401, 403} and trade_journal.is_trade_journal_path(request.url.path):
+        response = trade_journal.journal_error(
+            status, "UNAUTHENTICATED" if status == 401 else "FORBIDDEN", content["detail"],
+        )
+        if headers:
+            response.headers.update(headers)
+        return response
+    return JSONResponse(status_code=status, content=content, headers=headers)
 
 
 async def workload_middleware(request: Request, call_next):
@@ -70,7 +85,7 @@ async def auth_middleware(request: Request, call_next):
         and not authz.startswith("Bearer ")
         and auth_api.is_cross_origin_request(request, _CORS_ALLOW_ORIGINS)
     ):
-        return JSONResponse(status_code=403, content={"detail": "拒绝跨站写请求"})
+        return _auth_rejection(request, 403, {"detail": "拒绝跨站写请求"})
     # 白名单放行(设密码/登录/探活本身不拦)
     if path.startswith(_AUTH_WHITELIST_PREFIX) or path in _AUTH_WHITELIST_EXACT:
         return await call_next(request)
@@ -83,9 +98,10 @@ async def auth_middleware(request: Request, call_next):
         # 先于 evaluate 拦截 → 不消耗限流额度, 公网探测者也拿不到 Token 有效性信号
         gate = api_gateway.token_network_verdict(auth_api._client_ip(request))
         if gate is not None:
-            return JSONResponse(
-                status_code=gate["status"],
-                content={"detail": gate["detail"]},
+            return _auth_rejection(
+                request,
+                gate["status"],
+                {"detail": gate["detail"]},
             )
         # 本机 MCP 必须直连。即使转发的源地址为回环，也不信任代理请求。
         plaintext = authz[len("Bearer ") :].strip()
@@ -103,10 +119,11 @@ async def auth_middleware(request: Request, call_next):
             direct_loopback=direct_loopback,
         )
         if verdict["status"] is not None:
-            return JSONResponse(
-                status_code=verdict["status"],
-                content={"detail": verdict["detail"]},
-                headers=verdict["headers"],
+            return _auth_rejection(
+                request,
+                verdict["status"],
+                {"detail": verdict["detail"]},
+                verdict["headers"],
             )
         response = await call_next(request)
         for k, v in verdict["headers"].items():
@@ -121,9 +138,10 @@ async def auth_middleware(request: Request, call_next):
         if auth_api._is_local_network(auth_api._client_ip(request)):
             return await call_next(request)
         # 公网 → 拒绝。不裸奔, 也不给公网设密码的机会(防抢占)
-        return JSONResponse(
-            status_code=403,
-            content={
+        return _auth_rejection(
+            request,
+            403,
+            {
                 "detail": "面板尚未初始化访问密码,请通过 SSH/本机浏览器访问以设置密码",
                 "code": "NOT_INITIALIZED",
             },
@@ -134,7 +152,7 @@ async def auth_middleware(request: Request, call_next):
     if token and auth_service.is_valid_session(token):
         return await call_next(request)
     # 未登录: 401(前端跳登录页)
-    return JSONResponse(status_code=401, content={"detail": "未登录或会话已过期"})
+    return _auth_rejection(request, 401, {"detail": "未登录或会话已过期"})
 
 
 def register_middlewares(app: FastAPI) -> None:

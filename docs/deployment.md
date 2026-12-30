@@ -45,7 +45,12 @@ docker compose up --build
 # 打开 http://localhost:3018
 ```
 
-Docker 采用两阶段构建,前端 dist 拷进后端镜像,**单容器**运行,数据完全在自己手里。
+Docker 采用多阶段构建，前端 dist 拷进后端镜像，**单容器**运行。容器入口同时管理 FastAPI 和交易日记 Node 两个进程；任何一个退出都会清理另一个，TERM / INT 信号会转发给两个进程组。
+
+- 公共端口只有 **3018**：页面、原有 FastAPI API 与 `/api/records`、`/api/reviews`、`/api/positions/*`、`/api/traders` 均经同一入口和访问密码 / 会话认证。Compose 只发布 3018，Node 仅监听容器内部 `127.0.0.1:3022`。
+- 交易日记默认写入 `/app/data/trade-journal/journal.json`，随现有 `${HOST_DATA_DIR:-./data}:/app/data` 数据卷持久化；镜像不包含开发态 `.data/journal.json`，也不会自动搬迁它。原有账本字段和 FIFO / 复盘契约不变。
+- `TRADE_JOURNAL_PORT` 仅配置内部 Node 端口，默认 3022，禁止等于 3018；手动覆盖时必须保证 FastAPI 与 Node 使用相同值。Compose 固定为 3022。`TRADE_JOURNAL_TIMEOUT_S` 默认 10 秒，范围 `(0, 30]`。
+- 入口使用构建时已安装的 Python 依赖，不在启动时重新同步。启用访问密码后，浏览器先登录；命令行访问交易日记需有效会话 Cookie。既有 Bearer Token scope 不新增交易日记权限。
 
 更新到新版本:
 
@@ -79,7 +84,8 @@ cp .env.example .env       # 按需填 TICKFLOW_API_KEY(留空 = None 模式)
 `dev.sh` 检查依赖、释放所用端口并启动前后端，Ctrl-C 一并关闭。有其他开发实例时，可显式使用另一组端口。默认地址如下。
 
 - 后端 → <http://localhost:3018> · 前端 → <http://localhost:3011>
-- 自定义端口:`BACKEND_PORT=8000 FRONTEND_PORT=5173 ./dev.sh`
+- 自定义端口:`BACKEND_PORT=8000 FRONTEND_PORT=5173 ./dev.sh`，不能占用交易日记的 3022 端口。
+- `dev.sh` 不会启动交易日记。需要时在另一个终端执行 `cd backend/trade-journal-node && TRADE_JOURNAL_PORT=3022 npm start`。Node 仅监听本机 `127.0.0.1:3022`，Vite 把全部 `/api` 与 `/health` 转到后端；本地账本是 `backend/trade-journal-node/.data/journal.json`。
 
 ### Python 版本和已有环境
 
@@ -95,10 +101,14 @@ Windows x64、macOS Apple Silicon、Linux x64 和 Linux ARM64 支持标准 CPyth
 以下命令用于新环境或已有兼容的 `backend/.venv`。手动切换 Python 版本可能重建虚拟环境，需保留旧环境时请使用启动器。
 
 ```bash
+# 内部 Node（独立终端）
+cd backend/trade-journal-node
+TRADE_JOURNAL_PORT=3022 npm start
+
 # 后端
 cd backend && uv sync --frozen --inexact
 # 老 CPU: uv sync --frozen --inexact --extra legacy-cpu
-uv run --no-sync uvicorn app.main:app --reload --port 3018
+PORT=3018 TRADE_JOURNAL_PORT=3022 uv run --no-sync uvicorn app.main:app --reload --port 3018
 
 # 前端
 cd frontend && pnpm install --frozen-lockfile && pnpm dev   # http://localhost:3011

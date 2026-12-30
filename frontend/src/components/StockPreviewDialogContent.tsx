@@ -13,6 +13,7 @@ import { StockInfoBarCustomizer } from '@/components/StockInfoBarCustomizer'
 import { StockPreviewSettingsDialog } from '@/components/StockPreviewSettingsDialog'
 import { StockPreviewSideControls } from '@/components/StockPreviewSideControls'
 import { toast } from '@/components/Toast'
+import type { ChartMarker } from '@/lib/chart-types'
 import { NavPager, NavWrapToast } from '@/components/NavPager'
 import { WatchlistAddMenu } from '@/components/WatchlistAddMenu'
 import { StockMultiDayIntradayChart } from '@/components/StockMultiDayIntradayChart'
@@ -67,6 +68,11 @@ export interface Props {
   navList?: NavItem[]
   /** 切股回调: 收到目标 symbol/name, 由调用方更新预览状态 */
   onNavigate?: (symbol: string, name?: string) => void
+  /**
+   * 可选日K日期箭头。不传时主图保持原样。
+   * 只按日期落在蜡烛上下方，不用成交价去画价格线。
+   */
+  markers?: ChartMarker[]
 }
 
 const DEFAULT_DAILY_VISIBLE_BARS = 60
@@ -124,7 +130,7 @@ function fmtAbnormalCalcTime(asofSec: number): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
-export function StockPreviewDialogContent({ symbol, name, strategyDate, onClose, triggerInfo, navList: navListSource, onNavigate }: Props) {
+export function StockPreviewDialogContent({ symbol, name, strategyDate, onClose, triggerInfo, navList: navListSource, onNavigate, markers }: Props) {
   const panelId = useId()
   const sidePanelId = `${panelId}-side`
   const { data: prefs, isPending: preferencesLoading } = usePreferences()
@@ -1345,6 +1351,7 @@ export function StockPreviewDialogContent({ symbol, name, strategyDate, onClose,
                   onPriceDoubleClick={openPriceAlert}
                   refetchIntervalMs={historical ? undefined : intradayRefetchMs}
                   addedDate={addedDate}
+                  markers={isNativeDaily ? markers : undefined}
                 />
               ) : isIntradayView ? (
                 singleStrategyDate ? <StockIntradayChart

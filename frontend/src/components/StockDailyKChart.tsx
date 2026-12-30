@@ -272,6 +272,17 @@ export function StockDailyKChart({
 
   if (!symbol) return null
 
+  // 只有这次查询已经成功、并且 rows 本身就是空数组，才算空K。
+  // 加载中、失败、还没有结果都不能当成空成功；有原始行但转完都无效仍走格式异常。
+  // 空K没有任何可见日期，笔数按当前 markers 各组 trades 逐笔相加，不按标记条数，也不另存状态。
+  const loadedRows = kline.data?.rows
+  const emptyKline = isNativeDaily && !isSidePanel && !loadingState && !errorState
+    && Array.isArray(loadedRows) && rawRows.length === 0
+  const outsideTradeCount = (markers ?? []).reduce(
+    (total, marker) => total + (marker.trades?.length ?? 0),
+    0,
+  )
+
   return (
     <div className={className} style={{ minHeight: chartHeight }}>
       {showIndicatorControls && (rows.length > 0 || customChart || rangeControl) && (
@@ -438,6 +449,10 @@ export function StockDailyKChart({
         </Suspense>
       )}
       </div>
+      {emptyKline && <div className="text-sm text-muted py-2">暂无日K数据</div>}
+      {emptyKline && outsideTradeCount > 0 && (
+        <div className="text-sm text-muted py-2">有 {outsideTradeCount} 笔交易不在当前区间</div>
+      )}
     </div>
   )
 }

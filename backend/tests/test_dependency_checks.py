@@ -102,7 +102,9 @@ def test_weekly_groups_keep_engine_and_numeric_dependencies_separate():
 def test_frozen_installs_have_no_unlocked_fallback():
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert 'uv sync --frozen "$@"\n' in dockerfile
-    assert 'CMD ["uv", "run", "--no-sync"' in dockerfile
+    assert 'CMD ["/bin/sh", "/app/docker-entrypoint.sh"]' in dockerfile
+    entrypoint = (ROOT / "docker-entrypoint.sh").read_text(encoding="utf-8")
+    assert '["uv", "run", "--no-sync"' in entrypoint
     assert "RUN pnpm install --frozen-lockfile\n" in dockerfile
     for script in ("dev.sh", "dev.ps1"):
         assert "pnpm install --frozen-lockfile" in (ROOT / script).read_text(encoding="utf-8")

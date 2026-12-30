@@ -389,15 +389,18 @@ APScheduler 默认 15:35 CST 自动:拉日 K → 重算 enriched 表 → 跑监�
 
 在「设置 → 开放接口」新建 Token，填写名称并选择权限。明文只显示一次，可随时吊销，吊销立即生效。服务端只存 SHA-256 哈希（`data/user_data/api_tokens.json`，权限 0600）。普通令牌（`tsp_`）默认允许本机和内网调用。MCP 专用令牌（`tspmcp_`）仅允许本机直连。开放接口供个人工具集成和二次开发使用，请勿对外分发行情。详见 [开放接口网络门禁](./configuration.md#开放接口网络门禁默认仅本机内网)。
 
-### 六个权限(scope)
+### Token 权限(scope)
 
 | scope | 能力 |
 | :--- | :--- |
 | `read:market` | 标的搜索 / 日K / 分时 / 指数 / 市场快照 (默认勾选) |
 | `read:ext` | 扩展表 rows / values / schema 查询 |
 | `write:ext` | 向**已配置的**扩展表程序化写入行数据 (`POST /api/ext-data/{id}/ingest`) |
-| `read:analysis` | 策略清单与结果 / 回测报告 / 市场环境 / 告警 |
+| `read:analysis` | 策略清单与结果 / 回测报告 / 挖掘进度与候选 / 市场环境 / 告警 |
 | `run:backtest` | 提交回测 / 策略 / 因子检验任务 |
+| `write:factor` | 校验、试算并创建新因子 |
+| `run:mining` | 提交因子挖掘任务 |
+| `publish:strategy` | 按任务和候选签名发布合格策略 |
 | `paper:trade` | 模拟盘读取与下单/撤单 (最高敏感) |
 
 管理面**永不开放给 Token**: 数据同步、扩展表的**结构**配置(建表/字段/拉取/上传)、设置等只能通过面板密码会话。`write:ext` 只写行数据 —— 外部程序能把数据喂进来,但不能改写表结构;写入的数据会进入策略/回测数据面,谨慎授予。
@@ -448,7 +451,7 @@ AI 客户端 ⇄ MCP stdio (薄桥) ⇄ HTTP + Bearer Token ⇄ 开放网关
 ```
 
 - 新建令牌时勾选「用于本机 MCP」。专用令牌以 `tspmcp_` 开头，仅限本机直连后端。工具清单由 `TSP_SCOPES` 控制，实际权限由网关校验。
-- MCP 工具清单覆盖行情、研究、扩展表和回测。需要其他开放 API 能力时，核对本机契约和对应 scope。
+- MCP 工具清单覆盖行情、研究、扩展表和回测，并支持外部 Agent 创建因子、按日期回测、提交挖掘和发布合格策略。需要其他开放 API 能力时，核对本机契约和对应 scope。
 - 配置和冒烟验证见 [MCP 服务器](../mcp-server/README.md)。外部 AI 的任务模板和权限说明见 [AI 接入指南](./ai-integration.md)。
 
 ### 桌面客户端版本清单

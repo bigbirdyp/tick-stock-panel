@@ -43,6 +43,7 @@ from app.api import (
     strategy,
     strategy_pool,
     task_registry,
+    trade_journal,
     watchlist,
 )
 from app.api import auth as auth_api
@@ -55,6 +56,7 @@ CORE_ROUTERS = (
     # 核心与认证
     core_router,
     auth_api.router,
+    trade_journal.router,
     # 行情、图表与自选
     kline.router,
     chart_indicators.router,

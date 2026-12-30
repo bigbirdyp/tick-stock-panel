@@ -56,7 +56,7 @@ export default defineConfig({
     host: '0.0.0.0',   // dev.sh / dev.ps1 会用 CLI --host 覆盖
     port: 3011,
     proxy: {
-      // dev 时 /api 转发到与启动脚本相同的 FastAPI 地址
+      // dev 时所有 API（含交易日记）转发到与启动脚本相同的 FastAPI 地址，先经过认证和路由。
       '/api': {
         target: backendTarget,
         // 让后端识别开发代理，避免转发过来的请求被当作 MCP 本机直连。
@@ -64,6 +64,9 @@ export default defineConfig({
         // SSE 端点需要禁用缓冲
         configure: (proxy) => {
           proxy.on('proxyReq', (_proxyReq, req) => {
+            // FastAPI sees Vite's loopback connection. Preserve the real peer
+            // without trusting a client-supplied forwarding chain.
+            _proxyReq.setHeader('X-Forwarded-For', req.socket.remoteAddress || 'unknown')
             if (req.url?.includes('/stream')) {
               _proxyReq.setHeader('Accept', 'text/event-stream')
               _proxyReq.setHeader('Cache-Control', 'no-cache')
